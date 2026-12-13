@@ -76,12 +76,7 @@
           </div>
           <div class="field">
             <label>Unidad de venta</label>
-            <select id="pUnit">
-              <option value="pz">Por pieza (pz)</option>
-              <option value="kg">Por kilo (kg)</option>
-              <option value="lt">Por litro (lt)</option>
-              <option value="paq">Por paquete (paq)</option>
-            </select>
+            <select id="pUnit"></select>
           </div>
           <div class="field">
             <label>Precio normal ($ MXN) *</label>
@@ -118,7 +113,7 @@
 
       <h3 style="margin-top:1.65rem; margin-bottom:0.35rem; font-size:1rem;">Orden del catálogo (lo de arriba aparece primero al cliente)</h3>
       <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.5rem;">
-        Arrastra desde <strong>⠿</strong> o usa <strong>Top</strong>, <strong>↑</strong> y <strong>↓</strong> para destacar lo que quieras ver primero hoy.
+        Usa <strong>Top</strong>, <strong>↑</strong> y <strong>↓</strong> para decidir qué ve primero el cliente hoy.
       </p>
       <div id="adminProductList"></div>
     </div>
@@ -208,6 +203,36 @@
     </div>
   </div>
 
+  <!-- MODAL PEDIR POR PESOS ($ MXN) -->
+  <div class="center-backdrop" id="pesosModal">
+    <div class="modal-card">
+      <h3 style="font-size:1.15rem; font-weight:800; margin-bottom:0.25rem;" id="pesosProductTitle">Pedir por pesos</h3>
+      <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.9rem;" id="pesosProductHint">
+        Indica cuánto dinero quieres pedir (por ejemplo $20 o $200).
+      </p>
+      <form id="pesosForm">
+        <div class="field" style="margin-bottom:0.75rem;">
+          <label>Monto en pesos ($ MXN) *</label>
+          <input type="number" id="pesosAmountInput" required min="1" step="0.5" placeholder="Ej. 20 o 200" />
+        </div>
+        <div style="display:flex; gap:0.4rem; margin-bottom:0.8rem; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" onclick="setPesosQuick(20)">$20</button>
+          <button type="button" class="btn-secondary" onclick="setPesosQuick(50)">$50</button>
+          <button type="button" class="btn-secondary" onclick="setPesosQuick(100)">$100</button>
+          <button type="button" class="btn-secondary" onclick="setPesosQuick(200)">$200</button>
+        </div>
+        <div class="field" style="margin-bottom:0.95rem;">
+          <label>Nota o indicación (opcional)</label>
+          <input type="text" id="pesosNoteInput" placeholder="Ej. En rebanadas, bien picada..." />
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
+          <button type="button" class="btn-secondary" id="closePesosModalBtn">Cancelar</button>
+          <button type="submit" class="btn-primary">Agregar al mandado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL SUGERIR / PEDIR PRODUCTO NUEVO -->
   <div class="center-backdrop" id="requestModal">
     <div class="modal-card">
@@ -255,6 +280,50 @@
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const CATEGORY_UNITS = {
+      "Cerveza": {
+        defaultUnit: "6pz(six)",
+        options: [
+          { value: "pz", label: "Por pieza (pz)" },
+          { value: "6pz(six)", label: "6pz (six)" },
+          { value: "12pz(doce)", label: "12pz (doce)" },
+          { value: "24pz(carton)", label: "24pz (cartón)" }
+        ]
+      },
+      "Sodas y Jugos": {
+        defaultUnit: "pz",
+        options: [
+          { value: "pz", label: "Por pieza (pz)" },
+          { value: "paq", label: "Por paquete (paq)" }
+        ]
+      },
+      "Lácteos y Carnes": {
+        defaultUnit: "kg",
+        options: [
+          { value: "kg", label: "Por kilo (kg)" },
+          { value: "pz", label: "Por pieza (pz)" },
+          { value: "lt", label: "Por litro (lt)" }
+        ]
+      },
+      "Vinos y licores": {
+        defaultUnit: "pz",
+        options: [
+          { value: "pz", label: "Por pieza (pz)" },
+          { value: "paq", label: "Por paquete (paq)" }
+        ]
+      }
+    };
+
+    const DEFAULT_UNITS = {
+      defaultUnit: "pz",
+      options: [
+        { value: "pz", label: "Por pieza (pz)" },
+        { value: "paq", label: "Por paquete (paq)" },
+        { value: "kg", label: "Por kilo (kg)" },
+        { value: "lt", label: "Por litro (lt)" }
+      ]
+    };
+
     let products = [];
     let activeFilter = "all";
     let searchQuery = "";
@@ -264,8 +333,7 @@
     let editingImageUrl = null;
     let editingSortOrder = null;
     let pendingDeleteId = null;
-    let draggedIndex = null;
-    let dragOverIndex = null;
+    let pesosTargetProduct = null;
 
     function formatMoney(num) {
       return `$${Number(num || 0).toLocaleString("es-MX", {
@@ -285,6 +353,30 @@
         toast.classList.remove("show");
         setTimeout(() => toast.remove(), 250);
       }, 2800);
+    }
+
+    function populateUnitSelect(category, selectedUnit = null) {
+      const unitSelect = document.getElementById("pUnit");
+      const config = CATEGORY_UNITS[category] || DEFAULT_UNITS;
+      const opts = [...config.options];
+
+      if (selectedUnit && !opts.some(o => o.value === selectedUnit)) {
+        opts.unshift({ value: selectedUnit, label: selectedUnit });
+      }
+
+      unitSelect.innerHTML = opts
+        .map(o => `<option value="${o.value}">${o.label}</option>`)
+        .join("");
+
+      unitSelect.value = selectedUnit || config.defaultUnit;
+    }
+
+    document.getElementById("pCategory").addEventListener("change", e => {
+      populateUnitSelect(e.target.value);
+    });
+
+    function supportsPesosOrder(p) {
+      return p.unit === "kg" || p.category === "Lácteos y Carnes" || p.category === "Comida";
     }
 
     function getFulfillmentMode() {
@@ -344,6 +436,7 @@
         const isAvailable = p.available !== false;
         const hasOfferPrice = Boolean(p.is_offer && p.offer_price && Number(p.offer_price) < Number(p.price));
         const effectivePrice = hasOfferPrice ? Number(p.offer_price) : Number(p.price);
+        const allowPesos = isAvailable && supportsPesosOrder(p);
 
         let badgeHtml = "";
         if (!isAvailable) {
@@ -378,6 +471,11 @@
               <button class="add-btn" ${isAvailable ? `onclick="addToCart('${p.id}')"` : "disabled"}>
                 ${isAvailable ? "+ Agregar al mandado" : "Agotado"}
               </button>
+              ${allowPesos ? `
+                <button type="button" class="btn-secondary" style="margin-top:0.4rem;width:100%;" onclick="openPesosModal('${p.id}')">
+                  $ Pedir por pesos
+                </button>
+              ` : ""}
             </div>
           </article>
         `;
@@ -391,18 +489,22 @@
 
       const hasOfferPrice = Boolean(p.is_offer && p.offer_price && Number(p.offer_price) < Number(p.price));
       const unitPrice = hasOfferPrice ? Number(p.offer_price) : Number(p.price);
+      const cartKey = `unit_${p.id}`;
 
-      const existing = cart.find(c => String(c.id) === String(id));
+      const existing = cart.find(c => c.cartKey === cartKey);
       if (existing) {
         existing.qty += 1;
       } else {
         cart.push({
+          cartKey,
           id: p.id,
           brand: p.brand || "",
           name: p.name,
           unit: p.unit || "pz",
           price: unitPrice,
-          qty: 1
+          qty: 1,
+          isPesos: false,
+          note: ""
         });
       }
 
@@ -410,11 +512,70 @@
       showToast(`Agregado: ${p.name}`, "success");
     }
 
-    function changeQty(id, delta) {
-      const item = cart.find(c => String(c.id) === String(id));
+    const pesosModal = document.getElementById("pesosModal");
+
+    function openPesosModal(id) {
+      const p = products.find(item => String(item.id) === String(id));
+      if (!p || p.available === false) return;
+      pesosTargetProduct = p;
+      document.getElementById("pesosProductTitle").textContent =
+        `Pedir por pesos: ${p.brand ? `${p.brand} - ` : ""}${p.name}`;
+      document.getElementById("pesosProductHint").textContent =
+        `Precio base: $${Number(p.price).toFixed(2)} / ${p.unit || "pz"}. Escribe cuánto dinero quieres pedir (ej. $20 o $200).`;
+      document.getElementById("pesosAmountInput").value = "";
+      document.getElementById("pesosNoteInput").value = "";
+      pesosModal.classList.add("open");
+      setTimeout(() => document.getElementById("pesosAmountInput").focus(), 50);
+    }
+
+    function setPesosQuick(amount) {
+      document.getElementById("pesosAmountInput").value = amount;
+    }
+
+    document.getElementById("closePesosModalBtn").addEventListener("click", () => {
+      pesosTargetProduct = null;
+      pesosModal.classList.remove("open");
+    });
+
+    document.getElementById("pesosForm").addEventListener("submit", e => {
+      e.preventDefault();
+      if (!pesosTargetProduct) return;
+
+      const amount = Number(document.getElementById("pesosAmountInput").value);
+      const note = document.getElementById("pesosNoteInput").value.trim();
+      if (!amount || amount <= 0) {
+        return showToast("Escribe un monto válido en pesos", "error");
+      }
+
+      const p = pesosTargetProduct;
+      cart.push({
+        cartKey: `pesos_${p.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: p.id,
+        brand: p.brand || "",
+        name: p.name,
+        unit: "pesos",
+        price: amount,
+        qty: 1,
+        isPesos: true,
+        note
+      });
+
+      pesosTargetProduct = null;
+      pesosModal.classList.remove("open");
+      updateCartUI();
+      showToast(`Agregado $${amount.toFixed(2)} de ${p.name}`, "success");
+    });
+
+    function changeQty(cartKey, delta) {
+      const item = cart.find(c => c.cartKey === cartKey);
       if (!item) return;
+      if (item.isPesos) {
+        cart = cart.filter(c => c.cartKey !== cartKey);
+        updateCartUI();
+        return;
+      }
       item.qty += delta;
-      if (item.qty <= 0) cart = cart.filter(c => String(c.id) !== String(id));
+      if (item.qty <= 0) cart = cart.filter(c => c.cartKey !== cartKey);
       updateCartUI();
     }
 
@@ -460,19 +621,31 @@
         return;
       }
 
-      container.innerHTML = cart.map(i => `
-        <div class="cart-item">
-          <div>
-            <strong>${i.brand ? `${i.brand} - ` : ""}${i.name}</strong>
-            <div style="font-size:0.8rem;color:var(--text-secondary);">$${i.price.toFixed(2)} / ${i.unit}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:0.4rem;">
-            <button onclick="changeQty('${i.id}', -1)" style="width:26px;height:26px;cursor:pointer;">-</button>
+      container.innerHTML = cart.map(i => {
+        const detailText = i.isPesos
+          ? `Por importe en pesos ($${i.price.toFixed(2)} MXN)${i.note ? ` • ${i.note}` : ""}`
+          : `$${i.price.toFixed(2)} / ${i.unit}`;
+
+        const controlsHtml = i.isPesos
+          ? `<button onclick="changeQty('${i.cartKey}', -1)" style="padding:0.25rem 0.55rem;cursor:pointer;">Quitar</button>`
+          : `
+            <button onclick="changeQty('${i.cartKey}', -1)" style="width:26px;height:26px;cursor:pointer;">-</button>
             <strong>${i.qty}</strong>
-            <button onclick="changeQty('${i.id}', 1)" style="width:26px;height:26px;cursor:pointer;">+</button>
+            <button onclick="changeQty('${i.cartKey}', 1)" style="width:26px;height:26px;cursor:pointer;">+</button>
+          `;
+
+        return `
+          <div class="cart-item">
+            <div>
+              <strong>${i.brand ? `${i.brand} - ` : ""}${i.name}</strong>
+              <div style="font-size:0.8rem;color:var(--text-secondary);">${detailText}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.4rem;">
+              ${controlsHtml}
+            </div>
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     document.getElementById("fulfillmentMode").addEventListener("change", updateCartUI);
@@ -527,7 +700,13 @@
       msg += `\n*Productos:*\n`;
 
       cart.forEach(i => {
-        msg += `- ${i.qty} ${i.unit} x *${i.brand ? `${i.brand} - ` : ""}${i.name}* — $${(i.price * i.qty).toFixed(2)} MXN\n`;
+        const labelProd = `${i.brand ? `${i.brand} - ` : ""}${i.name}`;
+        if (i.isPesos) {
+          const noteSuffix = i.note ? ` (${i.note})` : "";
+          msg += `- *$${i.price.toFixed(2)} MXN en pesos* de *${labelProd}*${noteSuffix}\n`;
+        } else {
+          msg += `- ${i.qty} ${i.unit} x *${labelProd}* — $${(i.price * i.qty).toFixed(2)} MXN\n`;
+        }
       });
 
       msg += `\n*Subtotal:* ${formatMoney(subtotal)}\n`;
@@ -595,6 +774,8 @@
       editingImageUrl = null;
       editingSortOrder = null;
       document.getElementById("productForm").reset();
+      document.getElementById("pCategory").value = "Comida";
+      populateUnitSelect("Comida");
       document.getElementById("pAvailable").value = "true";
       document.getElementById("saveProductBtn").textContent = "Guardar producto";
       document.getElementById("editBanner").classList.remove("active");
@@ -610,10 +791,11 @@
       editingImageUrl = p.image_url || null;
       editingSortOrder = Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : 0;
 
+      const cat = p.category || "Comida";
       document.getElementById("pBrand").value = p.brand || "";
       document.getElementById("pName").value = p.name || "";
-      document.getElementById("pCategory").value = p.category || "Comida";
-      document.getElementById("pUnit").value = p.unit || "pz";
+      document.getElementById("pCategory").value = cat;
+      populateUnitSelect(cat, p.unit || "pz");
       document.getElementById("pPrice").value = p.price || "";
       document.getElementById("pOfferPrice").value = p.offer_price || "";
       document.getElementById("pOfferLabel").value = p.offer_label || "";
@@ -687,44 +869,6 @@
       if (ok) showToast(`"${moved.name}" puesto al inicio`, "success");
     }
 
-    function attachDragEvents() {
-      const list = document.getElementById("adminProductList");
-      if (!list) return;
-
-      list.querySelectorAll(".drag-handle").forEach(handle => {
-        handle.addEventListener("touchstart", () => {
-          draggedIndex = Number(handle.dataset.index);
-          dragOverIndex = draggedIndex;
-          handle.closest(".admin-list-item")?.classList.add("dragging");
-        }, { passive: true });
-
-        handle.addEventListener("touchmove", e => {
-          if (draggedIndex === null) return;
-          const touch = e.touches[0];
-          const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".admin-list-item");
-          if (target && target.dataset.index !== undefined) {
-            dragOverIndex = Number(target.dataset.index);
-          }
-        }, { passive: true });
-
-        handle.addEventListener("touchend", async () => {
-          const fromIdx = draggedIndex;
-          const toIdx = dragOverIndex;
-          draggedIndex = null;
-          dragOverIndex = null;
-          list.querySelectorAll(".admin-list-item").forEach(el => el.classList.remove("dragging"));
-
-          if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
-          const updated = [...products];
-          const [moved] = updated.splice(fromIdx, 1);
-          updated.splice(toIdx, 0, moved);
-
-          const ok = await persistProductOrder(updated);
-          if (ok) showToast("Orden actualizado", "success");
-        });
-      });
-    }
-
     document.getElementById("productForm").addEventListener("submit", async e => {
       e.preventDefault();
       const btn = document.getElementById("saveProductBtn");
@@ -788,10 +932,9 @@
       list.innerHTML = products.map((p, idx) => {
         const isAvailable = p.available !== false;
         return `
-          <div class="admin-list-item" data-index="${idx}">
-            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-              <span class="drag-handle" data-index="${idx}" title="Arrastrar para reordenar">⠿</span>
-              <span style="font-weight:800; color:var(--navy);">#${idx + 1}</span>
+          <div class="admin-list-item">
+            <div>
+              <span style="font-weight:800; color:var(--navy); margin-right:0.35rem;">#${idx + 1}</span>
               <strong>${p.brand ? `${p.brand} - ` : ""}${p.name}</strong>
               <span style="color:var(--text-secondary);"> ($${Number(p.price).toFixed(2)}/${p.unit})</span>
               ${p.is_offer ? `<span style="color:#9E6E00;font-weight:700;"> • Oferta</span>` : ""}
@@ -812,8 +955,6 @@
           </div>
         `;
       }).join("");
-
-      attachDragEvents();
     }
 
     const confirmModal = document.getElementById("confirmModal");
@@ -863,6 +1004,7 @@
     document.getElementById("openCartBtn").addEventListener("click", () => document.getElementById("cartModal").classList.add("open"));
     document.getElementById("closeCartBtn").addEventListener("click", () => document.getElementById("cartModal").classList.remove("open"));
 
+    populateUnitSelect(document.getElementById("pCategory").value);
     checkSession();
     loadProducts();
     updateCartUI();
