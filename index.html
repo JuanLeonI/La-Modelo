@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>La Modelo | Tienda de Servicio &amp; Delivery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <header>
+    <div class="brand-logo">
+      <img src="logo.png" alt="Tienda de Servicio La Modelo" />
+    </div>
+    <h1>Tienda de Servicio La Modelo</h1>
+    <p class="subtitle">Abarrotes • Bebidas • Higiene • Delivery</p>
+    <div class="delivery-pill">Envío GRATIS en pedidos de $400+ MXN (Costo normal $30 MXN)</div>
+    <div class="header-actions">
+      <button type="button" class="header-link-btn gold" id="openRequestModalBtn">+ Pedir producto que no ves</button>
+      <button type="button" class="header-link-btn" id="toggleAdminBtn">Panel Admin</button>
+    </div>
+  </header>
+  
+
+  <!-- PANEL ADMINISTRADOR -->
+  <section class="admin-section" id="adminSection">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+      <h2 style="font-size:1.35rem; font-weight:800;">Administración de Tienda</h2>
+      <button id="logoutBtn" class="filter-btn" style="display:none;">Cerrar sesión</button>
+    </div>
+
+    <form id="loginForm" style="margin-top:1rem; max-width:380px;">
+      <div class="field" style="margin-bottom:0.7rem;">
+        <label>Correo del administrador</label>
+        <input type="email" id="adminEmail" required placeholder="correo@ejemplo.com" />
+      </div>
+      <div class="field" style="margin-bottom:0.85rem;">
+        <label>Contraseña</label>
+        <input type="password" id="adminPassword" required placeholder="••••••••" />
+      </div>
+      <button type="submit" class="btn-primary">Iniciar sesión</button>
+    </form>
+
+    <div id="adminDashboard" style="display:none;">
+      <div class="admin-mode-banner" id="editBanner">
+        <span id="editBannerText">Editando producto...</span>
+        <button type="button" class="btn-secondary" id="cancelEditBtn">Cancelar edición</button>
+      </div>
+
+      <form id="productForm">
+        <div class="admin-grid">
+          <div class="field">
+            <label>Marca</label>
+            <input type="text" id="pBrand" placeholder="Ej. Coca-Cola / Maruchan" />
+          </div>
+          <div class="field">
+            <label>Nombre del producto *</label>
+            <input type="text" id="pName" required placeholder="Ej. Maruchan Vaso 64g" />
+          </div>
+          <div class="field">
+            <label>Categoría</label>
+            <select id="pCategory">
+              <option value="Comida">Comida</option>
+              <option value="Sodas y Jugos">Sodas y Jugos</option>
+              <option value="Higiene y Limpieza">Higiene y Limpieza</option>
+              <option value="Lácteos y Carnes">Lácteos y Carnes</option>
+              <option value="Botanas y Pan">Botanas y Pan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Unidad de venta</label>
+            <select id="pUnit">
+              <option value="pz">Por pieza (pz)</option>
+              <option value="kg">Por kilo (kg)</option>
+              <option value="lt">Por litro (lt)</option>
+              <option value="paq">Por paquete (paq)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Precio normal ($ MXN) *</label>
+            <input type="number" id="pPrice" required min="0.5" step="0.1" placeholder="Ej. 22.90" />
+          </div>
+          <div class="field">
+            <label>Precio de oferta ($ MXN, opcional)</label>
+            <input type="number" id="pOfferPrice" min="0.5" step="0.1" placeholder="Ej. 18.50" />
+          </div>
+          <div class="field">
+            <label>Etiqueta de oferta (opcional)</label>
+            <input type="text" id="pOfferLabel" placeholder="Ej. Hasta agotar existencia" />
+          </div>
+          <div class="field">
+            <label>Disponibilidad</label>
+            <select id="pAvailable">
+              <option value="true">Disponible</option>
+              <option value="false">Agotado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Foto del producto</label>
+            <input type="file" id="pImage" accept="image/*" />
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
+          <label style="display:inline-flex; align-items:center; gap:0.45rem; font-size:0.85rem; font-weight:600;">
+            <input type="checkbox" id="pIsOffer" /> Mostrar en sección de Ofertas
+          </label>
+          <button type="submit" class="btn-primary" id="saveProductBtn">Guardar producto</button>
+        </div>
+      </form>
+
+      <h3 style="margin-top:1.65rem; margin-bottom:0.5rem; font-size:1rem;">Productos registrados</h3>
+      <div id="adminProductList"></div>
+    </div>
+  </section>
+
+  <!-- CATÁLOGO -->
+  <section class="controls-wrapper">
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Buscar producto, marca o categoría..." />
+    </div>
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="all">Todos</button>
+      <button class="filter-btn offer-tab" data-filter="offers">🔥 Ofertas</button>
+      <button class="filter-btn" data-filter="Comida">Comida</button>
+      <button class="filter-btn" data-filter="Sodas y Jugos">Sodas y Jugos</button>
+      <button class="filter-btn" data-filter="Higiene y Limpieza">Higiene y Limpieza</button>
+      <button class="filter-btn" data-filter="Lácteos y Carnes">Lácteos y Carnes</button>
+      <button class="filter-btn" data-filter="Botanas y Pan">Botanas y Pan</button>
+    </div>
+  </section>
+
+  <div class="results-info">
+    <span id="resultsCount">Cargando productos...</span>
+    <span>Envío gratis desde $400 MXN</span>
+  </div>
+
+  <main class="catalog-grid" id="catalogGrid"></main>
+
+  <!-- BOTÓN FLOTANTE CARRITO -->
+  <button class="floating-cart-btn" id="openCartBtn">
+    <span>Tu Mandado</span>
+    <span class="cart-count" id="cartCount">0</span>
+  </button>
+
+  <!-- DRAWER CARRITO -->
+  <div class="modal-backdrop" id="cartModal">
+    <div class="cart-drawer">
+      <div class="drawer-header">
+        <h2 style="font-size:1.25rem; font-weight:800;">Tu Pedido</h2>
+        <button id="closeCartBtn" style="background:none;border:none;font-size:1.5rem;cursor:pointer;">&times;</button>
+      </div>
+
+      <div class="drawer-body" id="cartItemsContainer"></div>
+
+      <div class="drawer-footer">
+        <div class="shipping-progress" id="shippingProgress"></div>
+
+        <div class="field" style="margin-bottom:0.55rem;">
+          <label>Tu nombre *</label>
+          <input type="text" id="customerName" required placeholder="Ej. Daniel León (obligatorio)" />
+        </div>
+
+        <div class="field" style="margin-bottom:0.55rem;">
+          <label>Dirección o referencia (opcional)</label>
+          <input type="text" id="customerAddress" placeholder="Calle, número o colonia" />
+        </div>
+
+        <button type="button" class="gps-btn" id="getGpsBtn">📍 Adjuntar mi ubicación GPS (opcional)</button>
+
+        <div class="summary-line">
+          <span>Subtotal:</span>
+          <span id="cartSubtotal">$0.00 MXN</span>
+        </div>
+        <div class="summary-line">
+          <span>Envío a domicilio:</span>
+          <span id="cartShipping">$30.00 MXN</span>
+        </div>
+        <div class="summary-line total">
+          <span>Total a pagar:</span>
+          <span id="cartTotal">$0.00 MXN</span>
+        </div>
+
+        <button class="whatsapp-btn" id="sendWhatsappBtn" disabled>Enviar pedido por WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SUGERIR / PEDIR PRODUCTO NUEVO -->
+  <div class="center-backdrop" id="requestModal">
+    <div class="modal-card">
+      <h3 style="font-size:1.2rem; font-weight:800; margin-bottom:0.35rem;">¿Buscas un producto que no ves?</h3>
+      <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:1rem;">
+        Escríbelo aquí y lo enviamos directo al WhatsApp de <strong>La Modelo</strong> para cotizártelo o conseguirlo.
+      </p>
+      <form id="requestProductForm">
+        <div class="field" style="margin-bottom:0.7rem;">
+          <label>Tu nombre *</label>
+          <input type="text" id="reqCustomerName" required placeholder="Ej. Daniel" />
+        </div>
+        <div class="field" style="margin-bottom:0.95rem;">
+          <label>¿Qué producto necesitas? *</label>
+          <textarea id="reqProductText" rows="3" required placeholder="Ej. Sabritas adobadas grandes, cloro de 2 litros..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
+          <button type="button" class="btn-secondary" id="closeRequestModalBtn">Cancelar</button>
+          <button type="submit" class="btn-primary">Enviar solicitud</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMAR ELIMINAR -->
+  <div class="center-backdrop" id="confirmModal">
+    <div class="modal-card" style="text-align:center;">
+      <h3 style="font-size:1.2rem; font-weight:800; margin-bottom:0.4rem;">Eliminar producto</h3>
+      <p id="confirmMessage" style="font-size:0.86rem; color:var(--text-secondary); margin-bottom:1.2rem;">
+        ¿Seguro que deseas eliminar este producto?
+      </p>
+      <div style="display:flex; justify-content:center; gap:0.7rem;">
+        <button type="button" class="btn-secondary" id="cancelDeleteBtn">Cancelar</button>
+        <button type="button" class="btn-danger" id="confirmDeleteBtn">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://geykndmlxagyzaribeda.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdleWtuZG1seGFneXphcmliZWRhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMTAwNjcsImV4cCI6MjExMjY4NjA2N30.L5cYmn_upFrl0DAVp9fLwprJkCaB49MCfUae7LKLuiQ";
+    const WHATSAPP_NUMBER = "526624203689";
+    const FREE_SHIPPING_MIN = 400;
+    const SHIPPING_FEE = 30;
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let products = [];
+    let activeFilter = "all";
+    let searchQuery = "";
+    let cart = [];
+    let gpsLink = "";
+    let editingProductId = null;
+    let editingImageUrl = null;
+    let pendingDeleteId = null;
+
+    function formatMoney(num) {
+      return `$${Number(num || 0).toLocaleString("es-MX", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      })} MXN`;
+    }
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      toast.className = `toast-item ${type}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.add("show"));
+      setTimeout(() => {
+        toast.classList.remove("show");
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+
+    async function loadProducts() {
+      const { data, error } = await sb
+        .from("products")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        document.getElementById("resultsCount").textContent = "Error al cargar productos";
+        showToast("Error cargando el catálogo", "error");
+        return;
+      }
+
+      products = data || [];
+      renderCatalog();
+      renderAdminList();
+    }
+
+    function renderCatalog() {
+      const filtered = products.filter(p => {
+        const matchesFilter =
+          activeFilter === "all" ||
+          (activeFilter === "offers" ? Boolean(p.is_offer) : p.category === activeFilter);
+        const text = `${p.brand || ""} ${p.name} ${p.category} ${p.offer_label || ""}`.toLowerCase();
+        return matchesFilter && text.includes(searchQuery.toLowerCase().trim());
+      });
+
+      document.getElementById("resultsCount").textContent =
+        `Mostrando ${filtered.length} producto${filtered.length === 1 ? "" : "s"}`;
+
+      const grid = document.getElementById("catalogGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<p style="grid-column:1/-1;text-align:center;color:var(--text-secondary);padding:2rem 0;">No hay productos con ese filtro.</p>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const isAvailable = p.available !== false;
+        const hasOfferPrice = Boolean(p.is_offer && p.offer_price && Number(p.offer_price) < Number(p.price));
+        const effectivePrice = hasOfferPrice ? Number(p.offer_price) : Number(p.price);
+
+        let badgeHtml = "";
+        if (!isAvailable) {
+          badgeHtml = `<span class="badge-top-left soldout">Agotado</span>`;
+        } else if (p.is_offer) {
+          badgeHtml = `<span class="badge-top-left">🔥 Oferta</span>`;
+        }
+
+        const initials = (p.brand || p.name || "LM").slice(0, 2).toUpperCase();
+        const mediaHtml = p.image_url
+          ? `<img src="${p.image_url}" alt="${p.name}" loading="lazy" />`
+          : `<span class="img-placeholder">${initials}</span>`;
+
+        return `
+          <article class="card ${!isAvailable ? "unavailable" : ""}">
+            <div class="card-img-wrap">
+              ${badgeHtml}
+              ${mediaHtml}
+            </div>
+            <div class="card-body">
+              <div class="card-top">
+                <span class="brand-name">${p.brand || "La Modelo"}</span>
+                <span class="category-badge">${p.category}</span>
+              </div>
+              <h2 class="product-title">${p.name}</h2>
+              ${p.offer_label ? `<div class="offer-note">${p.offer_label}</div>` : ""}
+              <div class="price-row">
+                <span class="price-current">$${effectivePrice.toFixed(2)}</span>
+                <span class="price-unit">/ ${p.unit || "pz"}</span>
+                ${hasOfferPrice ? `<span class="price-old">$${Number(p.price).toFixed(2)}</span>` : ""}
+              </div>
+              <button class="add-btn" ${isAvailable ? `onclick="addToCart('${p.id}')"` : "disabled"}>
+                ${isAvailable ? "+ Agregar al mandado" : "Agotado"}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    // Carrito
+    function addToCart(id) {
+      const p = products.find(item => String(item.id) === String(id));
+      if (!p || p.available === false) return;
+
+      const hasOfferPrice = Boolean(p.is_offer && p.offer_price && Number(p.offer_price) < Number(p.price));
+      const unitPrice = hasOfferPrice ? Number(p.offer_price) : Number(p.price);
+
+      const existing = cart.find(c => String(c.id) === String(id));
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          id: p.id,
+          brand: p.brand || "",
+          name: p.name,
+          unit: p.unit || "pz",
+          price: unitPrice,
+          qty: 1
+        });
+      }
+
+      updateCartUI();
+      showToast(`Agregado: ${p.name}`, "success");
+    }
+
+    function changeQty(id, delta) {
+      const item = cart.find(c => String(c.id) === String(id));
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) cart = cart.filter(c => String(c.id) !== String(id));
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const totalItems = cart.reduce((s, i) => s + i.qty, 0);
+      const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const shipping = subtotal === 0 ? 0 : (subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE);
+      const total = subtotal + shipping;
+
+      document.getElementById("cartCount").textContent = totalItems;
+      document.getElementById("cartSubtotal").textContent = formatMoney(subtotal);
+      document.getElementById("cartShipping").textContent =
+        subtotal === 0 ? "$0.00 MXN" : (shipping === 0 ? "GRATIS ($0.00)" : formatMoney(shipping));
+      document.getElementById("cartTotal").textContent = formatMoney(total);
+      document.getElementById("sendWhatsappBtn").disabled = cart.length === 0;
+
+      const progressEl = document.getElementById("shippingProgress");
+      if (subtotal === 0) {
+        progressEl.className = "shipping-progress";
+        progressEl.textContent = "Envío gratis en pedidos de $400 MXN o más.";
+      } else if (subtotal >= FREE_SHIPPING_MIN) {
+        progressEl.className = "shipping-progress free";
+        progressEl.textContent = "¡Tu pedido ya tiene ENVÍO GRATIS!";
+      } else {
+        const missing = FREE_SHIPPING_MIN - subtotal;
+        progressEl.className = "shipping-progress";
+        progressEl.textContent = `Te faltan ${formatMoney(missing)} para tener envío GRATIS (actual: $30 MXN).`;
+      }
+
+      const container = document.getElementById("cartItemsContainer");
+      if (!cart.length) {
+        container.innerHTML = `<p style="text-align:center;color:var(--text-secondary);margin-top:2.5rem;">Tu carrito está vacío.</p>`;
+        return;
+      }
+
+      container.innerHTML = cart.map(i => `
+        <div class="cart-item">
+          <div>
+            <strong>${i.brand ? `${i.brand} - ` : ""}${i.name}</strong>
+            <div style="font-size:0.8rem;color:var(--text-secondary);">$${i.price.toFixed(2)} / ${i.unit}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.4rem;">
+            <button onclick="changeQty('${i.id}', -1)" style="width:26px;height:26px;cursor:pointer;">-</button>
+            <strong>${i.qty}</strong>
+            <button onclick="changeQty('${i.id}', 1)" style="width:26px;height:26px;cursor:pointer;">+</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // GPS opcional
+    document.getElementById("getGpsBtn").addEventListener("click", () => {
+      const btn = document.getElementById("getGpsBtn");
+      if (!navigator.geolocation) {
+        return showToast("Tu navegador no soporta GPS; escribe tu dirección arriba.", "error");
+      }
+      btn.textContent = "Obteniendo ubicación...";
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const { latitude, longitude } = pos.coords;
+          gpsLink = `https://maps.google.com/?q=${latitude},${longitude}`;
+          btn.textContent = "✅ Ubicación GPS adjuntada";
+          showToast("Ubicación GPS lista para enviarse", "success");
+        },
+        () => {
+          btn.textContent = "📍 Adjuntar mi ubicación GPS (opcional)";
+          showToast("No se pudo obtener GPS. Puedes escribir tu calle/colonia.", "error");
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    // Enviar pedido por WhatsApp (Nombre obligatorio)
+    document.getElementById("sendWhatsappBtn").addEventListener("click", () => {
+      if (!cart.length) return;
+
+      const nameInput = document.getElementById("customerName");
+      const customerName = nameInput.value.trim();
+      if (!customerName) {
+        nameInput.focus();
+        nameInput.style.borderColor = "#C93636";
+        return showToast("Por favor escribe tu nombre para enviar el pedido", "error");
+      }
+      nameInput.style.borderColor = "";
+
+      const address = document.getElementById("customerAddress").value.trim();
+      const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const shipping = subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE;
+      const total = subtotal + shipping;
+
+      let msg = `¡Hola! Me gustaría hacer el siguiente pedido en *Tienda de Servicio La Modelo*:\n\n`;
+      msg += `*Cliente:* ${customerName}\n`;
+      if (address) msg += `*Dirección / Referencia:* ${address}\n`;
+      if (gpsLink) msg += `*Ubicación GPS:* ${gpsLink}\n`;
+      msg += `\n*Productos:*\n`;
+
+      cart.forEach(i => {
+        msg += `- ${i.qty} ${i.unit} x *${i.brand ? `${i.brand} - ` : ""}${i.name}* — $${(i.price * i.qty).toFixed(2)} MXN\n`;
+      });
+
+      msg += `\n*Subtotal:* ${formatMoney(subtotal)}\n`;
+      msg += `*Envío:* ${shipping === 0 ? "GRATIS ($0.00 MXN)" : formatMoney(shipping)}\n`;
+      msg += `*Total a pagar:* ${formatMoney(total)}\n\n`;
+      msg += `¿Me confirmas disponibilidad y tiempo de entrega?`;
+
+      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
+    });
+
+    // Solicitar producto nuevo
+    const requestModal = document.getElementById("requestModal");
+    document.getElementById("openRequestModalBtn").addEventListener("click", () => requestModal.classList.add("open"));
+    document.getElementById("closeRequestModalBtn").addEventListener("click", () => requestModal.classList.remove("open"));
+
+    document.getElementById("requestProductForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const reqName = document.getElementById("reqCustomerName").value.trim();
+      const reqText = document.getElementById("reqProductText").value.trim();
+      if (!reqName || !reqText) return;
+
+      const msg = `¡Hola *La Modelo*! 👋 Soy *${reqName}*.\n\nNo encontré este producto en el catálogo en línea y me gustaría saber si lo manejan o lo pueden conseguir:\n\n• *Producto buscado:* ${reqText}`;
+      requestModal.classList.remove("open");
+      e.target.reset();
+      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
+    });
+
+    // Admin Auth y CRUD
+    const adminSection = document.getElementById("adminSection");
+    document.getElementById("toggleAdminBtn").addEventListener("click", () => {
+      adminSection.classList.toggle("active");
+      if (window.location.hash !== "#admin") window.location.hash = "#admin";
+    });
+    if (window.location.hash === "#admin") adminSection.classList.add("active");
+
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      const logged = Boolean(session);
+      document.getElementById("loginForm").style.display = logged ? "none" : "block";
+      document.getElementById("adminDashboard").style.display = logged ? "block" : "none";
+      document.getElementById("logoutBtn").style.display = logged ? "inline-block" : "none";
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const email = document.getElementById("adminEmail").value;
+      const password = document.getElementById("adminPassword").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return showToast("Error al iniciar sesión: " + error.message, "error");
+      showToast("Sesión iniciada correctamente", "success");
+      await checkSession();
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      resetFormMode();
+      showToast("Sesión cerrada", "success");
+      await checkSession();
+    });
+
+    function resetFormMode() {
+      editingProductId = null;
+      editingImageUrl = null;
+      document.getElementById("productForm").reset();
+      document.getElementById("pAvailable").value = "true";
+      document.getElementById("saveProductBtn").textContent = "Guardar producto";
+      document.getElementById("editBanner").classList.remove("active");
+    }
+
+    document.getElementById("cancelEditBtn").addEventListener("click", resetFormMode);
+
+    function startEditProduct(id) {
+      const p = products.find(item => String(item.id) === String(id));
+      if (!p) return;
+
+      editingProductId = p.id;
+      editingImageUrl = p.image_url || null;
+
+      document.getElementById("pBrand").value = p.brand || "";
+      document.getElementById("pName").value = p.name || "";
+      document.getElementById("pCategory").value = p.category || "Comida";
+      document.getElementById("pUnit").value = p.unit || "pz";
+      document.getElementById("pPrice").value = p.price || "";
+      document.getElementById("pOfferPrice").value = p.offer_price || "";
+      document.getElementById("pOfferLabel").value = p.offer_label || "";
+      document.getElementById("pAvailable").value = String(p.available !== false);
+      document.getElementById("pIsOffer").checked = Boolean(p.is_offer);
+      document.getElementById("pImage").value = "";
+
+      document.getElementById("saveProductBtn").textContent = "Guardar cambios";
+      document.getElementById("editBannerText").textContent = `Editando: ${p.name}`;
+      document.getElementById("editBanner").classList.add("active");
+      document.getElementById("productForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    async function toggleAvailability(id) {
+      const p = products.find(item => String(item.id) === String(id));
+      if (!p) return;
+      const nextStatus = p.available === false ? true : false;
+      const { error } = await sb.from("products").update({ available: nextStatus }).eq("id", id);
+      if (error) return showToast("Error actualizando estado", "error");
+      await loadProducts();
+      showToast(nextStatus ? `${p.name} marcado como Disponible` : `${p.name} marcado como Agotado`, "success");
+    }
+
+    document.getElementById("productForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const btn = document.getElementById("saveProductBtn");
+      const isEditing = Boolean(editingProductId);
+      btn.disabled = true;
+      btn.textContent = isEditing ? "Actualizando..." : "Guardando...";
+
+      let imageUrl = editingImageUrl;
+      const file = document.getElementById("pImage").files[0];
+      if (file) {
+        const ext = file.name.split(".").pop();
+        const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const { error: upErr } = await sb.storage.from("product-images").upload(path, file);
+        if (upErr) {
+          showToast("Error subiendo imagen: " + upErr.message, "error");
+          btn.disabled = false;
+          btn.textContent = isEditing ? "Guardar cambios" : "Guardar producto";
+          return;
+        }
+        const { data: pub } = sb.storage.from("product-images").getPublicUrl(path);
+        imageUrl = pub.publicUrl;
+      }
+
+      const offerPriceVal = document.getElementById("pOfferPrice").value;
+      const payload = {
+        brand: document.getElementById("pBrand").value.trim(),
+        name: document.getElementById("pName").value.trim(),
+        category: document.getElementById("pCategory").value,
+        unit: document.getElementById("pUnit").value,
+        price: Number(document.getElementById("pPrice").value),
+        offer_price: offerPriceVal ? Number(offerPriceVal) : null,
+        offer_label: document.getElementById("pOfferLabel").value.trim(),
+        is_offer: document.getElementById("pIsOffer").checked,
+        available: document.getElementById("pAvailable").value === "true",
+        image_url: imageUrl
+      };
+
+      const { error } = isEditing
+        ? await sb.from("products").update(payload).eq("id", editingProductId)
+        : await sb.from("products").insert([payload]);
+
+      btn.disabled = false;
+      if (error) {
+        btn.textContent = isEditing ? "Guardar cambios" : "Guardar producto";
+        return showToast("Error al guardar: " + error.message, "error");
+      }
+
+      resetFormMode();
+      await loadProducts();
+      showToast(isEditing ? "Producto actualizado exitosamente" : "Producto agregado exitosamente", "success");
+    });
+
+    function renderAdminList() {
+      const list = document.getElementById("adminProductList");
+      if (!list) return;
+      list.innerHTML = products.map(p => {
+        const isAvailable = p.available !== false;
+        return `
+          <div class="admin-list-item">
+            <div>
+              <strong>${p.brand ? `${p.brand} - ` : ""}${p.name}</strong>
+              <span style="color:var(--text-secondary);"> ($${Number(p.price).toFixed(2)}/${p.unit})</span>
+              ${p.is_offer ? `<span style="color:#9E6E00;font-weight:700;"> • Oferta</span>` : ""}
+              <span style="font-weight:700;color:${isAvailable ? '#16804B' : '#C93636'};">
+                ${isAvailable ? " • Disponible" : " • Agotado"}
+              </span>
+            </div>
+            <div class="admin-actions">
+              <button type="button" class="btn-secondary" onclick="startEditProduct('${p.id}')">Editar</button>
+              <button type="button" class="btn-status ${!isAvailable ? "off" : ""}" onclick="toggleAvailability('${p.id}')">
+                ${isAvailable ? "Marcar agotado" : "Marcar disponible"}
+              </button>
+              <button type="button" class="btn-danger" onclick="openDeleteModal('${p.id}')">Eliminar</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    const confirmModal = document.getElementById("confirmModal");
+    function openDeleteModal(id) {
+      const p = products.find(item => String(item.id) === String(id));
+      pendingDeleteId = id;
+      document.getElementById("confirmMessage").textContent = p
+        ? `¿Seguro que deseas eliminar "${p.name}" del catálogo?`
+        : "¿Seguro que deseas eliminar este producto?";
+      confirmModal.classList.add("open");
+    }
+
+    document.getElementById("cancelDeleteBtn").addEventListener("click", () => {
+      pendingDeleteId = null;
+      confirmModal.classList.remove("open");
+    });
+
+    document.getElementById("confirmDeleteBtn").addEventListener("click", async () => {
+      if (!pendingDeleteId) return;
+      const idToDelete = pendingDeleteId;
+      pendingDeleteId = null;
+      confirmModal.classList.remove("open");
+
+      const { error } = await sb.from("products").delete().eq("id", idToDelete);
+      if (error) return showToast("Error al eliminar: " + error.message, "error");
+
+      if (String(editingProductId) === String(idToDelete)) resetFormMode();
+      await loadProducts();
+      showToast("Producto eliminado exitosamente", "success");
+    });
+
+    // Filtros y búsqueda
+    document.getElementById("searchInput").addEventListener("input", e => {
+      searchQuery = e.target.value;
+      renderCatalog();
+    });
+
+    document.querySelectorAll(".filter-btn[data-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn[data-filter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderCatalog();
+      });
+    });
+
+    document.getElementById("openCartBtn").addEventListener("click", () => document.getElementById("cartModal").classList.add("open"));
+    document.getElementById("closeCartBtn").addEventListener("click", () => document.getElementById("cartModal").classList.remove("open"));
+
+    checkSession();
+    loadProducts();
+    updateCartUI();
+  </script>
+</body>
+</html>
