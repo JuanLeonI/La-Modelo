@@ -26,7 +26,6 @@
       <button type="button" class="header-link-btn" id="toggleAdminBtn">Panel Admin</button>
     </div>
   </header>
-  
 
   <!-- PANEL ADMINISTRADOR -->
   <section class="admin-section" id="adminSection">
@@ -115,7 +114,10 @@
         </div>
       </form>
 
-      <h3 style="margin-top:1.65rem; margin-bottom:0.5rem; font-size:1rem;">Productos registrados</h3>
+      <h3 style="margin-top:1.65rem; margin-bottom:0.35rem; font-size:1rem;">Orden del catálogo (lo de arriba aparece primero al cliente)</h3>
+      <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.5rem;">
+        Usa <strong>Top</strong>, <strong>↑</strong> y <strong>↓</strong> para destacar lo que quieras ver primero hoy.
+      </p>
       <div id="adminProductList"></div>
     </div>
   </section>
@@ -246,6 +248,7 @@
     let gpsLink = "";
     let editingProductId = null;
     let editingImageUrl = null;
+    let editingSortOrder = null;
     let pendingDeleteId = null;
 
     function formatMoney(num) {
@@ -272,6 +275,7 @@
       const { data, error } = await sb
         .from("products")
         .select("*")
+        .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -539,6 +543,7 @@
     function resetFormMode() {
       editingProductId = null;
       editingImageUrl = null;
+      editingSortOrder = null;
       document.getElementById("productForm").reset();
       document.getElementById("pAvailable").value = "true";
       document.getElementById("saveProductBtn").textContent = "Guardar producto";
@@ -553,6 +558,7 @@
 
       editingProductId = p.id;
       editingImageUrl = p.image_url || null;
+      editingSortOrder = Number.isFinite(Number(p.sort_order)) ? Number(p.sort_order) : 0;
 
       document.getElementById("pBrand").value = p.brand || "";
       document.getElementById("pName").value = p.name || "";
@@ -581,6 +587,56 @@
       showToast(nextStatus ? `${p.name} marcado como Disponible` : `${p.name} marcado como Agotado`, "success");
     }
 
+    async function persistProductOrder(orderedList) {
+      const updates = orderedList.map((item, idx) => ({
+        id: item.id,
+        sort_order: (idx + 1) * 10
+      }));
+
+      products = orderedList.map((item, idx) => ({
+        ...item,
+        sort_order: (idx + 1) * 10
+      }));
+
+      renderCatalog();
+      renderAdminList();
+
+      for (const row of updates) {
+        const { error } = await sb
+          .from("products")
+          .update({ sort_order: row.sort_order })
+          .eq("id", row.id);
+        if (error) {
+          showToast("Error al guardar orden: " + error.message, "error");
+          return false;
+        }
+      }
+      return true;
+    }
+
+    async function moveProduct(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= products.length) return;
+
+      const updated = [...products];
+      const [moved] = updated.splice(index, 1);
+      updated.splice(targetIndex, 0, moved);
+
+      const ok = await persistProductOrder(updated);
+      if (ok) showToast("Orden actualizado", "success");
+    }
+
+    async function moveProductToTop(index) {
+      if (index <= 0 || index >= products.length) return;
+
+      const updated = [...products];
+      const [moved] = updated.splice(index, 1);
+      updated.unshift(moved);
+
+      const ok = await persistProductOrder(updated);
+      if (ok) showToast(`"${moved.name}" puesto al inicio`, "success");
+    }
+
     document.getElementById("productForm").addEventListener("submit", async e => {
       e.preventDefault();
       const btn = document.getElementById("saveProductBtn");
@@ -604,6 +660,10 @@
         imageUrl = pub.publicUrl;
       }
 
+      const minOrder = products.length
+        ? Math.min(...products.map(item => Number(item.sort_order || 0)))
+        : 10;
+
       const offerPriceVal = document.getElementById("pOfferPrice").value;
       const payload = {
         brand: document.getElementById("pBrand").value.trim(),
@@ -615,7 +675,8 @@
         offer_label: document.getElementById("pOfferLabel").value.trim(),
         is_offer: document.getElementById("pIsOffer").checked,
         available: document.getElementById("pAvailable").value === "true",
-        image_url: imageUrl
+        image_url: imageUrl,
+        sort_order: isEditing ? editingSortOrder : minOrder - 10
       };
 
       const { error } = isEditing
@@ -636,11 +697,12 @@
     function renderAdminList() {
       const list = document.getElementById("adminProductList");
       if (!list) return;
-      list.innerHTML = products.map(p => {
+      list.innerHTML = products.map((p, idx) => {
         const isAvailable = p.available !== false;
         return `
           <div class="admin-list-item">
             <div>
+              <span style="font-weight:800; color:var(--navy); margin-right:0.35rem;">#${idx + 1}</span>
               <strong>${p.brand ? `${p.brand} - ` : ""}${p.name}</strong>
               <span style="color:var(--text-secondary);"> ($${Number(p.price).toFixed(2)}/${p.unit})</span>
               ${p.is_offer ? `<span style="color:#9E6E00;font-weight:700;"> • Oferta</span>` : ""}
@@ -649,6 +711,9 @@
               </span>
             </div>
             <div class="admin-actions">
+              <button type="button" class="btn-secondary" onclick="moveProductToTop(${idx})" ${idx === 0 ? "disabled" : ""} title="Poner primero">Top</button>
+              <button type="button" class="btn-secondary" onclick="moveProduct(${idx}, -1)" ${idx === 0 ? "disabled" : ""} title="Subir">↑</button>
+              <button type="button" class="btn-secondary" onclick="moveProduct(${idx}, 1)" ${idx === products.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
               <button type="button" class="btn-secondary" onclick="startEditProduct('${p.id}')">Editar</button>
               <button type="button" class="btn-status ${!isAvailable ? "off" : ""}" onclick="toggleAvailability('${p.id}')">
                 ${isAvailable ? "Marcar agotado" : "Marcar disponible"}

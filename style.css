@@ -15,7 +15,27 @@
   --shadow-md: 0 10px 26px rgba(11, 34, 73, 0.13);
   --radius: 14px;
 }
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  color: var(--navy);
+  font-weight: 800;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  flex-shrink: 0;
+}
 
+.admin-list-item.dragging {
+  opacity: 0.55;
+  background: #FFF9E6;
+}
 *,
 *::before,
 *::after {
