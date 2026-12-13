@@ -19,8 +19,8 @@
       <img src="logo.png" alt="Tienda de Servicio La Modelo" />
     </div>
     <h1>Tienda de Servicio La Modelo</h1>
-    <p class="subtitle">Abarrotes • Bebidas • Higiene • Delivery</p>
-    <div class="delivery-pill">Envío GRATIS en pedidos de $400+ MXN (Costo normal $30 MXN)</div>
+    <p class="subtitle">Abarrotes • Bebidas • Cerveza • Vinos y Licores</p>
+    <div class="delivery-pill">Envío GRATIS en pedidos de $400+ MXN (Delivery normal $30 MXN • Recoge en tienda $0)</div>
     <div class="header-actions">
       <button type="button" class="header-link-btn gold" id="openRequestModalBtn">+ Pedir producto que no ves</button>
       <button type="button" class="header-link-btn" id="toggleAdminBtn">Panel Admin</button>
@@ -67,6 +67,8 @@
             <select id="pCategory">
               <option value="Comida">Comida</option>
               <option value="Sodas y Jugos">Sodas y Jugos</option>
+              <option value="Cerveza">Cerveza</option>
+              <option value="Vinos y licores">Vinos y licores</option>
               <option value="Higiene y Limpieza">Higiene y Limpieza</option>
               <option value="Lácteos y Carnes">Lácteos y Carnes</option>
               <option value="Botanas y Pan">Botanas y Pan</option>
@@ -116,7 +118,7 @@
 
       <h3 style="margin-top:1.65rem; margin-bottom:0.35rem; font-size:1rem;">Orden del catálogo (lo de arriba aparece primero al cliente)</h3>
       <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.5rem;">
-        Usa <strong>Top</strong>, <strong>↑</strong> y <strong>↓</strong> para destacar lo que quieras ver primero hoy.
+        Arrastra desde <strong>⠿</strong> o usa <strong>Top</strong>, <strong>↑</strong> y <strong>↓</strong> para destacar lo que quieras ver primero hoy.
       </p>
       <div id="adminProductList"></div>
     </div>
@@ -132,6 +134,8 @@
       <button class="filter-btn offer-tab" data-filter="offers">🔥 Ofertas</button>
       <button class="filter-btn" data-filter="Comida">Comida</button>
       <button class="filter-btn" data-filter="Sodas y Jugos">Sodas y Jugos</button>
+      <button class="filter-btn" data-filter="Cerveza">Cerveza</button>
+      <button class="filter-btn" data-filter="Vinos y licores">Vinos y licores</button>
       <button class="filter-btn" data-filter="Higiene y Limpieza">Higiene y Limpieza</button>
       <button class="filter-btn" data-filter="Lácteos y Carnes">Lácteos y Carnes</button>
       <button class="filter-btn" data-filter="Botanas y Pan">Botanas y Pan</button>
@@ -140,7 +144,7 @@
 
   <div class="results-info">
     <span id="resultsCount">Cargando productos...</span>
-    <span>Envío gratis desde $400 MXN</span>
+    <span>Envío gratis desde $400 MXN • Ordene y recoja sin costo</span>
   </div>
 
   <main class="catalog-grid" id="catalogGrid"></main>
@@ -165,23 +169,33 @@
         <div class="shipping-progress" id="shippingProgress"></div>
 
         <div class="field" style="margin-bottom:0.55rem;">
+          <label>Modalidad de entrega</label>
+          <select id="fulfillmentMode">
+            <option value="delivery">Delivery a domicilio</option>
+            <option value="pickup">Ordene y recoja en tienda ($0 envío)</option>
+          </select>
+        </div>
+
+        <div class="field" style="margin-bottom:0.55rem;">
           <label>Tu nombre *</label>
           <input type="text" id="customerName" required placeholder="Ej. Daniel León (obligatorio)" />
         </div>
 
-        <div class="field" style="margin-bottom:0.55rem;">
-          <label>Dirección o referencia (opcional)</label>
-          <input type="text" id="customerAddress" placeholder="Calle, número o colonia" />
-        </div>
+        <div id="deliveryFields">
+          <div class="field" style="margin-bottom:0.55rem;">
+            <label>Dirección o referencia (opcional)</label>
+            <input type="text" id="customerAddress" placeholder="Calle, número o colonia" />
+          </div>
 
-        <button type="button" class="gps-btn" id="getGpsBtn">📍 Adjuntar mi ubicación GPS (opcional)</button>
+          <button type="button" class="gps-btn" id="getGpsBtn">📍 Adjuntar mi ubicación GPS (opcional)</button>
+        </div>
 
         <div class="summary-line">
           <span>Subtotal:</span>
           <span id="cartSubtotal">$0.00 MXN</span>
         </div>
         <div class="summary-line">
-          <span>Envío a domicilio:</span>
+          <span>Envío / Entrega:</span>
           <span id="cartShipping">$30.00 MXN</span>
         </div>
         <div class="summary-line total">
@@ -250,6 +264,8 @@
     let editingImageUrl = null;
     let editingSortOrder = null;
     let pendingDeleteId = null;
+    let draggedIndex = null;
+    let dragOverIndex = null;
 
     function formatMoney(num) {
       return `$${Number(num || 0).toLocaleString("es-MX", {
@@ -269,6 +285,23 @@
         toast.classList.remove("show");
         setTimeout(() => toast.remove(), 250);
       }, 2800);
+    }
+
+    function getFulfillmentMode() {
+      const sel = document.getElementById("fulfillmentMode");
+      return sel ? sel.value : "delivery";
+    }
+
+    function computeShippingCost(subtotal) {
+      if (subtotal === 0) return 0;
+      if (getFulfillmentMode() === "pickup") return 0;
+      return subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE;
+    }
+
+    function syncDeliveryFieldsVisibility() {
+      const deliveryFields = document.getElementById("deliveryFields");
+      if (!deliveryFields) return;
+      deliveryFields.style.display = getFulfillmentMode() === "pickup" ? "none" : "block";
     }
 
     async function loadProducts() {
@@ -386,29 +419,39 @@
     }
 
     function updateCartUI() {
+      syncDeliveryFieldsVisibility();
+
+      const mode = getFulfillmentMode();
       const totalItems = cart.reduce((s, i) => s + i.qty, 0);
       const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
-      const shipping = subtotal === 0 ? 0 : (subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE);
+      const shipping = computeShippingCost(subtotal);
       const total = subtotal + shipping;
 
       document.getElementById("cartCount").textContent = totalItems;
       document.getElementById("cartSubtotal").textContent = formatMoney(subtotal);
       document.getElementById("cartShipping").textContent =
-        subtotal === 0 ? "$0.00 MXN" : (shipping === 0 ? "GRATIS ($0.00)" : formatMoney(shipping));
+        subtotal === 0
+          ? "$0.00 MXN"
+          : (mode === "pickup"
+              ? "RECOGER EN TIENDA ($0.00)"
+              : (shipping === 0 ? "GRATIS ($0.00)" : formatMoney(shipping)));
       document.getElementById("cartTotal").textContent = formatMoney(total);
       document.getElementById("sendWhatsappBtn").disabled = cart.length === 0;
 
       const progressEl = document.getElementById("shippingProgress");
-      if (subtotal === 0) {
+      if (mode === "pickup") {
+        progressEl.className = "shipping-progress free";
+        progressEl.textContent = "Ordene y recoja en tienda: $0.00 MXN de envío.";
+      } else if (subtotal === 0) {
         progressEl.className = "shipping-progress";
-        progressEl.textContent = "Envío gratis en pedidos de $400 MXN o más.";
+        progressEl.textContent = "Envío gratis en pedidos de $400 MXN o más (o elige recoger en tienda).";
       } else if (subtotal >= FREE_SHIPPING_MIN) {
         progressEl.className = "shipping-progress free";
         progressEl.textContent = "¡Tu pedido ya tiene ENVÍO GRATIS!";
       } else {
         const missing = FREE_SHIPPING_MIN - subtotal;
         progressEl.className = "shipping-progress";
-        progressEl.textContent = `Te faltan ${formatMoney(missing)} para tener envío GRATIS (actual: $30 MXN).`;
+        progressEl.textContent = `Te faltan ${formatMoney(missing)} para envío GRATIS (actual: $30 MXN) o elige recoger en tienda.`;
       }
 
       const container = document.getElementById("cartItemsContainer");
@@ -431,6 +474,8 @@
         </div>
       `).join("");
     }
+
+    document.getElementById("fulfillmentMode").addEventListener("change", updateCartUI);
 
     // GPS opcional
     document.getElementById("getGpsBtn").addEventListener("click", () => {
@@ -467,15 +512,18 @@
       }
       nameInput.style.borderColor = "";
 
+      const mode = getFulfillmentMode();
+      const isPickup = mode === "pickup";
       const address = document.getElementById("customerAddress").value.trim();
       const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
-      const shipping = subtotal >= FREE_SHIPPING_MIN ? 0 : SHIPPING_FEE;
+      const shipping = computeShippingCost(subtotal);
       const total = subtotal + shipping;
 
       let msg = `¡Hola! Me gustaría hacer el siguiente pedido en *Tienda de Servicio La Modelo*:\n\n`;
       msg += `*Cliente:* ${customerName}\n`;
-      if (address) msg += `*Dirección / Referencia:* ${address}\n`;
-      if (gpsLink) msg += `*Ubicación GPS:* ${gpsLink}\n`;
+      msg += `*Modalidad:* ${isPickup ? "Ordene y recoja en tienda" : "Delivery a domicilio"}\n`;
+      if (!isPickup && address) msg += `*Dirección / Referencia:* ${address}\n`;
+      if (!isPickup && gpsLink) msg += `*Ubicación GPS:* ${gpsLink}\n`;
       msg += `\n*Productos:*\n`;
 
       cart.forEach(i => {
@@ -483,9 +531,11 @@
       });
 
       msg += `\n*Subtotal:* ${formatMoney(subtotal)}\n`;
-      msg += `*Envío:* ${shipping === 0 ? "GRATIS ($0.00 MXN)" : formatMoney(shipping)}\n`;
+      msg += `*Envío / Entrega:* ${isPickup ? "RECOGER EN TIENDA ($0.00 MXN)" : (shipping === 0 ? "GRATIS ($0.00 MXN)" : formatMoney(shipping))}\n`;
       msg += `*Total a pagar:* ${formatMoney(total)}\n\n`;
-      msg += `¿Me confirmas disponibilidad y tiempo de entrega?`;
+      msg += isPickup
+        ? `¿Me confirmas cuando esté listo para pasar a recoger?`
+        : `¿Me confirmas disponibilidad y tiempo de entrega?`;
 
       window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
     });
@@ -637,6 +687,44 @@
       if (ok) showToast(`"${moved.name}" puesto al inicio`, "success");
     }
 
+    function attachDragEvents() {
+      const list = document.getElementById("adminProductList");
+      if (!list) return;
+
+      list.querySelectorAll(".drag-handle").forEach(handle => {
+        handle.addEventListener("touchstart", () => {
+          draggedIndex = Number(handle.dataset.index);
+          dragOverIndex = draggedIndex;
+          handle.closest(".admin-list-item")?.classList.add("dragging");
+        }, { passive: true });
+
+        handle.addEventListener("touchmove", e => {
+          if (draggedIndex === null) return;
+          const touch = e.touches[0];
+          const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest(".admin-list-item");
+          if (target && target.dataset.index !== undefined) {
+            dragOverIndex = Number(target.dataset.index);
+          }
+        }, { passive: true });
+
+        handle.addEventListener("touchend", async () => {
+          const fromIdx = draggedIndex;
+          const toIdx = dragOverIndex;
+          draggedIndex = null;
+          dragOverIndex = null;
+          list.querySelectorAll(".admin-list-item").forEach(el => el.classList.remove("dragging"));
+
+          if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+          const updated = [...products];
+          const [moved] = updated.splice(fromIdx, 1);
+          updated.splice(toIdx, 0, moved);
+
+          const ok = await persistProductOrder(updated);
+          if (ok) showToast("Orden actualizado", "success");
+        });
+      });
+    }
+
     document.getElementById("productForm").addEventListener("submit", async e => {
       e.preventDefault();
       const btn = document.getElementById("saveProductBtn");
@@ -700,9 +788,10 @@
       list.innerHTML = products.map((p, idx) => {
         const isAvailable = p.available !== false;
         return `
-          <div class="admin-list-item">
-            <div>
-              <span style="font-weight:800; color:var(--navy); margin-right:0.35rem;">#${idx + 1}</span>
+          <div class="admin-list-item" data-index="${idx}">
+            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+              <span class="drag-handle" data-index="${idx}" title="Arrastrar para reordenar">⠿</span>
+              <span style="font-weight:800; color:var(--navy);">#${idx + 1}</span>
               <strong>${p.brand ? `${p.brand} - ` : ""}${p.name}</strong>
               <span style="color:var(--text-secondary);"> ($${Number(p.price).toFixed(2)}/${p.unit})</span>
               ${p.is_offer ? `<span style="color:#9E6E00;font-weight:700;"> • Oferta</span>` : ""}
@@ -723,6 +812,8 @@
           </div>
         `;
       }).join("");
+
+      attachDragEvents();
     }
 
     const confirmModal = document.getElementById("confirmModal");
